@@ -1,5 +1,17 @@
-import json,re,os
+import json,re,os,sys
 from PIL import Image
+# If data.js already exists, KEEP its clients and feedback (some were added by hand)
+# and only refresh `skillWork` from tools/skill_work.json.
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HEAD='/* Portfolio data. Edit freely: add a client object to `clients`, or a feedback item to `feedback`. `skillWork` feeds the skills preview only. */\n'
+if os.path.exists(f'{ROOT}/data.js'):
+    text=open(f'{ROOT}/data.js',encoding='utf-8').read()
+    data=json.JSONDecoder().raw_decode(text,text.index('{',text.index('window.PORTFOLIO=')))[0]
+    sw=f'{ROOT}/tools/skill_work.json'
+    if os.path.exists(sw): data['skillWork']=json.load(open(sw,encoding='utf-8'))
+    open(f'{ROOT}/data.js','w',encoding='utf-8').write(HEAD+'window.PORTFOLIO='+json.dumps(data,ensure_ascii=False,indent=1)+';\n')
+    print('data.js updated:',len(data['clients']),'clients,',len(data['feedback']),'feedback,',sum(len(g['projects']) for g in data.get('skillWork',[])),'skill items')
+    sys.exit()
 raw=json.load(open('/home/claude/raw_clients.json'))
 def cap(w): return w if re.search(r'\d',w) else (w[:1].upper()+w[1:].lower())
 def clean(t):

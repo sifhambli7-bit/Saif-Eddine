@@ -1,8 +1,7 @@
-import os,re,json,shutil,glob
+import os,re,json,shutil,glob,sys,io,zipfile
 from PIL import Image, ImageDraw, ImageChops
 Image.MAX_IMAGE_PIXELS=None
 SRC='/home/claude/src'; OUT='/home/claude/site/assets'
-shutil.rmtree(OUT,ignore_errors=True); os.makedirs(OUT)
 
 def nat(s): return [int(t) if t.isdigit() else t.lower() for t in re.split(r'(\d+)',s)]
 def uni(name):  # unzip left '#U062a' escapes in names -> real characters
@@ -14,6 +13,44 @@ def save_web(im,path,maxside,q=82):
     if im.mode not in('RGB','RGBA'): im=im.convert('RGBA' if 'A' in im.mode or im.mode=='P' else 'RGB')
     im.thumbnail((maxside,maxside),Image.LANCZOS)
     im.save(path,'WEBP',quality=q,method=5)
+
+# ---- movie posters + YouTube thumbnails (skills preview only) ----
+# usage: python tools/build_assets.py skill Posters_Film.zip Thumbnails_Youtube.zip
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def skill_title(stem):
+    t=re.sub(r'^(Poster-Film-|Poster-|Thumbnail|Thumbanil)','',stem)
+    if stem.startswith('Walid-Thumbnail'): t='Walid'
+    t=re.sub(r'(-By-SIFDZN.*|-with-text)','',t)
+    return ' '.join(t.replace('-',' ').replace('_',' ').split()).strip(' .#').replace('1 Stiefel','#1 Stiefel')
+def build_skill(zips):
+    groups=[('movie-posters','Movie Poster Design','movie-poster'),('youtube-thumbnails','YouTube Thumbnails','youtube-thumbnail')]
+    result=[]
+    for (gid,name,skill),zp in zip(groups,zips):
+        os.makedirs(f'{ROOT}/assets/skills/{gid}',exist_ok=True)
+        items=[]
+        with zipfile.ZipFile(zp) as z:
+            for info in z.infolist():
+                n=info.filename
+                if not info.flag_bits&0x800:
+                    try: n=n.encode('cp437').decode('utf-8')
+                    except UnicodeError: pass
+                base=uni(os.path.basename(n))
+                if base.lower().endswith(('.jpg','.jpeg','.png','.webp')) and '__MACOSX' not in n: items.append((base,info))
+            items.sort(key=lambda x:x[0].lower().replace('-_-','-~-'))
+            projects=[]
+            for i,(base,info) in enumerate(items):
+                im=Image.open(io.BytesIO(z.read(info))).convert('RGB')
+                pid=f'{skill}-{i+1:02d}'; rel=f'assets/skills/{gid}/{pid}'
+                save_web(im,f'{ROOT}/{rel}.webp',2000,86); save_web(im,f'{ROOT}/{rel}-t.webp',640,80)
+                w,h=Image.open(f'{ROOT}/{rel}.webp').size
+                title=skill_title(os.path.splitext(base)[0])
+                projects.append({'id':pid,'title':title,'category':None,'skill':skill,'rtl':bool(re.search(r'[\u0600-\u06FF]',title)),
+                                 'images':[{'src':rel+'.webp','thumb':rel+'-t.webp','w':w,'h':h}]})
+        result.append({'id':gid,'name':name,'hidden':True,'categories':[],'projects':projects})
+        print(name,len(projects))
+    json.dump(result,open(f'{ROOT}/tools/skill_work.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+if sys.argv[1:2]==['skill']:
+    build_skill(sys.argv[2:4]); sys.exit()
 
 def logo(src,dst,trim=True,circle=False,plate=False):
     im=Image.open(src)
@@ -32,7 +69,8 @@ def logo(src,dst,trim=True,circle=False,plate=False):
                 im=im.crop((max(0,bb[0]-pad),max(0,bb[1]-pad),min(im.width,bb[2]+pad),min(im.height,bb[3]+pad)))
     im.thumbnail((700,700),Image.LANCZOS); im.save(dst,'WEBP',quality=90,method=5)
 
-os.makedirs(OUT+'/logos'); os.makedirs(OUT+'/profile'); os.makedirs(OUT+'/feedback')
+os.makedirs(OUT,exist_ok=True)   # never wipe: assets added later by hand must survive
+for d in ('logos','profile','feedback'): os.makedirs(f'{OUT}/{d}',exist_ok=True)
 # profile images (from the original portfolio, unchanged)
 shutil.copy('/home/claude/embedded/e00.jpg',OUT+'/profile/avatar.jpg')
 shutil.copy('/home/claude/embedded/e01.jpg',OUT+'/profile/portrait.jpg')
@@ -56,7 +94,7 @@ LOGO_NAMES=re.compile(r'logo',re.I)
 IMG=('.jpg','.jpeg','.png','.webp')
 out=[]
 for folder,name,lp,o in CLIENTS:
-    cs=slug(name); cdir=f'{OUT}/clients/{cs}'; os.makedirs(cdir)
+    cs=slug(name); cdir=f'{OUT}/clients/{cs}'; os.makedirs(cdir,exist_ok=True)
     lpath=lp if lp.startswith('/') else f'{SRC}/{lp}'
     logo(lpath,f'{OUT}/logos/{cs}.webp',trim=o.get('trim',True),circle=o.get('circle',False))
     base=f'{SRC}/{folder}'
