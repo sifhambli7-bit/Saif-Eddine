@@ -379,6 +379,8 @@ img,video{max-width:100%}
 @media(min-width:1700px){.wrap,.nb-in{max-width:1360px}.v-body{max-width:1460px}}
 @media(min-width:2200px){.wrap,.nb-in{max-width:1600px}.v-body{max-width:1720px}}
 </style>
+<style>html.boot .navbar,html.boot .hi,html.boot .hero-name .ln>span,html.boot .portrait,html.boot .portrait img{animation-play-state:paused!important}html.boot .navbar{visibility:hidden}</style>
+<script>document.documentElement.classList.add('boot');setTimeout(function(){document.documentElement.classList.remove('boot')},8000)</script>
 </head>
 <body>
 <div class="prog" id="prog"></div>
@@ -3011,5 +3013,10 @@ section[id]{scroll-margin-top:80px}
 html .ux-tools .ux-lang span:nth-of-type(n){color:var(--tx)!important}
 html:not([dir=rtl]) .ux-tools .ux-lang span:nth-of-type(1),html[dir=rtl] .ux-tools .ux-lang span:nth-of-type(2){color:var(--kt)!important}
 </style>
+<script>
+/* start the opening animation only once scripts, fonts and the portrait are ready */
+(()=>{const img=document.querySelector('.portrait img');
+Promise.allSettled([document.fonts.ready,img?img.decode():0]).then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove('boot'))))})();
+</script>
 </body>
 </html>
